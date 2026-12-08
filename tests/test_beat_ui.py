@@ -84,3 +84,20 @@ def test_music_playback_tapping_and_preview_selection(app,tmp_path):
         assert w.project.markers[-1]>1.1
         w.pause()
     finally: w.close()
+
+def test_recommendations_and_manual_lock(app,tmp_path):
+    w=BeatWindow(recover=False); w.recovery=tmp_path/'recovery.json'
+    video=BeatClip(Item('four.mp4','video',duration=4))
+    photo=BeatClip(Item('photo.jpg','photo'))
+    w.project=BeatProject(duration=5,end=5,markers=[4],clips=[photo,video])
+    w.refresh()
+    try:
+        assert w.project.assignments[0].source_id==video.item.id
+        assert w.recommendations.itemData(0)==video.item.id
+        w.recommendations.setCurrentIndex(1)
+        w.assign_recommendation()
+        assert w.project.assignments[0].locked
+        assert w.project.assignments[0].source_id==photo.item.id
+        w.add_marker(2)
+        assert w.project.assignments[0].source_id==photo.item.id
+    finally: w.close()

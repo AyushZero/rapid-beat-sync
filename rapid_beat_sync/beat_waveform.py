@@ -68,7 +68,7 @@ class Waveform(QWidget):
             rect=QRectF(self.x(slot.start),h-28,max(1,self.x(slot.end)-self.x(slot.start)-1),25)
             p.fillRect(rect,QColor('#315f91' if n%2 else '#274c75'))
             p.setPen(QColor('#e2e8f2'))
-            p.save(); p.setClipRect(rect); p.drawText(rect.adjusted(4,0,0,0),Qt.AlignmentFlag.AlignVCenter,str(slot.index+1)); p.restore()
+            p.save(); p.setClipRect(rect); p.drawText(rect.adjusted(4,0,0,0),Qt.AlignmentFlag.AlignVCenter,str(slot.index+1) if slot.clip else '—'); p.restore()
         p.setPen(QPen(QColor('#8fd5a3'),2))
         for t in (self.range_start,self.range_end):
             p.drawLine(int(self.x(t)),20,int(self.x(t)),h)

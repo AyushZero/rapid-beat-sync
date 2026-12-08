@@ -22,6 +22,7 @@ from .beat_waveform import Waveform
 from .workers import Task,PreviewLoader
 from .widgets import Canvas
 from .export import Cancelled
+from .matching import match,alternatives
 
 class ClipList(QListWidget):
     from PySide6.QtCore import Signal
@@ -48,6 +49,7 @@ class BeatWindow(QMainWindow):
         self.gesture=None
         self.syncing=False
         self.selected=0
+        self.interval_index=0
         self.slots=[]
         self.preview_slot=None
         self.preview_key=None
@@ -102,7 +104,7 @@ class BeatWindow(QMainWindow):
         root.addWidget(self.audio_name)
         middle=QHBoxLayout()
         left=QVBoxLayout()
-        left.addWidget(QLabel('MEDIA SEQUENCE  •  drag to reorder'))
+        left.addWidget(QLabel('MEDIA POOL  •  drag to reorder fallback priority'))
         self.clip_list=ClipList()
         self.clip_list.setMinimumWidth(270)
         self.clip_list.setMaximumWidth(360)
@@ -124,6 +126,20 @@ class BeatWindow(QMainWindow):
         middle.addWidget(self.canvas,1)
         sidebar=QWidget()
         form=QFormLayout(sidebar)
+        self.automatic=QCheckBox('Auto-fill unlocked intervals')
+        self.automatic.toggled.connect(lambda value:self.setting('auto_fill',value))
+        form.addRow(self.automatic)
+        self.interval=QComboBox()
+        self.interval.currentIndexChanged.connect(self.choose_interval)
+        form.addRow('Beat interval',self.interval)
+        self.locked=QCheckBox('Lock this assignment')
+        self.locked.toggled.connect(self.lock_interval)
+        form.addRow(self.locked)
+        self.recommendations=QComboBox()
+        self.recommendations.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.recommendations.setMinimumContentsLength(18)
+        form.addRow('Recommended',self.recommendations)
+        form.addRow(button('Use selected match + lock',self.assign_recommendation))
         self.span=QSpinBox(); self.span.setRange(1,64)
         self.span.valueChanged.connect(lambda value:self.edit_clip('beats',value))
         form.addRow('Beats per clip',self.span)
@@ -139,7 +155,7 @@ class BeatWindow(QMainWindow):
         form.addRow('Source out (s)',self.source_out)
         form.addRow(button('Rotate 90°',self.rotate))
         form.addRow(button('Toggle fit / fill',self.fit_fill))
-        self.repeat=QCheckBox('Repeat sequence to fill range')
+        self.repeat=QCheckBox('Allow automatic media reuse')
         self.repeat.toggled.connect(lambda value:self.setting('repeat',value))
         form.addRow(self.repeat)
         self.range_start=number(0,3600,.1,3)
@@ -267,6 +283,7 @@ class BeatWindow(QMainWindow):
     def refresh(self):
         self.syncing=True
         p=self.project
+        match(p)
         self.slots=p.schedule()
         self.canvas.cw,self.canvas.ch=p.width,p.height
         self.clip_list.blockSignals(True); self.clip_list.clear()
@@ -289,6 +306,13 @@ class BeatWindow(QMainWindow):
         for control in (self.span,self.timing): control.setEnabled(clip is not None)
         for control in (self.source_in,self.source_out): control.setEnabled(clip is not None and not clip.item.is_photo)
         self.repeat.setChecked(p.repeat); self.range_start.setValue(p.start); self.range_end.setValue(p.end)
+        self.automatic.setChecked(p.auto_fill)
+        self.interval.clear()
+        for n,slot in enumerate(self.slots):
+            self.interval.addItem(f'{n+1}: {slot.start:.2f}–{slot.end:.2f}s'+(' • UNASSIGNED' if slot.clip is None else ''))
+        self.interval_index=max(0,min(self.interval_index,len(self.slots)-1))
+        self.interval.setCurrentIndex(self.interval_index)
+        self.refresh_recommendations()
         self.fps.setCurrentText(str(p.fps)); self.volume.setValue(p.music_volume)
         self.audio_output.setVolume(min(1,p.music_volume))
         index=next((n for n in range(self.resolution.count()) if tuple(self.resolution.itemData(n))==(p.width,p.height)),-1)
@@ -302,7 +326,8 @@ class BeatWindow(QMainWindow):
         self.marker_time.setEnabled(self.wave.selected>=0)
         if self.wave.selected>=0: self.marker_time.setValue(p.markers[self.wave.selected])
         duration=self.slots[-1].end-self.slots[0].start if self.slots else 0
-        self.summary.setText(f'{len(p.markers)} beats • {len(p.clips)} media • {len(self.slots)} slots • {duration:.3f}s output'+(' • add media for a visual preview' if not p.clips else ''))
+        blanks=sum(s.clip is None for s in self.slots)
+        self.summary.setText(f'{len(p.markers)} beats • {len(p.clips)} sources • {len(self.slots)} slots • {blanks} unassigned • {duration:.3f}s output')
         self.syncing=False
         self.zoom_wave()
         self.canvas.update()
@@ -466,12 +491,48 @@ class BeatWindow(QMainWindow):
         if self.current_clip(): self.change(lambda:self.project.clips.pop(self.selected)); self.preview_key=None; self.tick()
 
     def edit_clip(self,key,value):
+        if key=='beats' and self.project.assignments and not self.syncing:
+            index=min(self.interval_index,len(self.project.assignments)-1)
+            self.change(lambda:setattr(self.project.assignments[index],'beats',value)); self.preview_key=None
+            return
         clip=self.current_clip()
         if clip and not self.syncing:
             self.change(lambda:setattr(clip,key,value)); self.preview_key=None
     def span_all(self):
         value=self.span.value()
-        self.change(lambda:[setattr(clip,'beats',value) for clip in self.project.clips])
+        self.change(lambda:[setattr(a,'beats',value) for a in (self.project.assignments or self.project.clips)])
+
+    def refresh_recommendations(self):
+        self.recommendations.clear()
+        if not self.slots: self.locked.setChecked(False); return
+        slot=self.slots[self.interval_index]
+        assignment=self.project.assignments[self.interval_index] if self.interval_index<len(self.project.assignments) else None
+        self.locked.setChecked(bool(assignment and assignment.locked))
+        if assignment: self.span.setValue(assignment.beats)
+        for clip in alternatives(self.project,slot):
+            item=clip.item
+            if item.is_photo: detail='image fallback'
+            else:
+                delta=item.length()-slot.duration
+                detail=f'{item.length():.2f}s • '+(f'trim {delta:.2f}s' if delta>=0 else f'hold {-delta:.2f}s')
+            self.recommendations.addItem(f'{Path(item.path).name} — {detail}',item.id)
+
+    def choose_interval(self,index):
+        if self.syncing or not 0<=index<len(self.slots): return
+        self.interval_index=index
+        self.syncing=True; self.refresh_recommendations(); self.syncing=False
+        self.pause(); self.seek(self.slots[index].start)
+
+    def lock_interval(self,value):
+        if self.syncing or self.interval_index>=len(self.project.assignments): return
+        self.change(lambda:setattr(self.project.assignments[self.interval_index],'locked',value))
+
+    def assign_recommendation(self):
+        identity=self.recommendations.currentData()
+        if not identity or self.interval_index>=len(self.project.assignments): return
+        def assign():
+            a=self.project.assignments[self.interval_index]; a.source_id=identity; a.locked=True
+        self.change(assign); self.preview_key=None; self.tick()
     def trim_changed(self):
         clip=self.current_clip()
         if not clip or clip.item.is_photo or self.syncing: return
@@ -556,12 +617,16 @@ class BeatWindow(QMainWindow):
         if self.audio.playbackState()==QMediaPlayer.PlaybackState.PlayingState and not self.wave.view_start<=position<=self.wave.view_start+self.wave.view_length:
             self.scrollbar.setValue(round(position*1000))
         slot=next((s for s in self.slots if s.start<=position<s.end),None)
-        if slot is None:
+        if slot is None or slot.clip is None:
             self.video.pause()
             if self.preview_key is not None:
-                self.preview_key=None; self.canvas.image=None; self.canvas.item=None; self.canvas.message='No media at this music position'; self.canvas.update()
+                self.preview_key=None; self.canvas.image=None; self.canvas.item=None; self.canvas.message='Unassigned interval — choose a recommended match' if slot else 'No media at this music position'; self.canvas.update()
             return
         self.preview_slot=slot
+        interval_index=self.slots.index(slot)
+        if interval_index!=self.interval_index:
+            self.interval_index=interval_index
+            self.syncing=True; self.interval.setCurrentIndex(interval_index); self.refresh_recommendations(); self.syncing=False
         if self.selected!=slot.index:
             self.selected=slot.index
             self.syncing=True
@@ -578,7 +643,7 @@ class BeatWindow(QMainWindow):
             self.canvas.item=item; self.canvas.image=None; self.canvas.message='Loading media…'; self.canvas.update()
             neighbors=[item]
             n=self.slots.index(slot)
-            if n+1<len(self.slots) and self.slots[n+1].clip.item.id!=item.id: neighbors.append(self.slots[n+1].clip.item)
+            if n+1<len(self.slots) and self.slots[n+1].clip is not None and self.slots[n+1].clip.item.id!=item.id: neighbors.append(self.slots[n+1].clip.item)
             self.loader.navigate(neighbors)
             if not item.is_photo: self.video.setSource(QUrl.fromLocalFile(item.path))
         else:
