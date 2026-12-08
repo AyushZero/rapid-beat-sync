@@ -9,6 +9,16 @@ from rapid_beat_sync.model import Project,Item
 from rapid_beat_sync.beat_model import BeatProject,BeatClip
 from rapid_beat_sync.beat_app import BeatWindow,STYLE
 
+def test_new_project_archives_unnamed_work_without_save_dialog(app,tmp_path):
+    w=BeatWindow(recover=False); w.recovery=tmp_path/'recovery.beat.json'; w.project=BeatProject(duration=3,end=3,markers=[1,2],clips=[BeatClip(Item('old.jpg','photo'))]); w.refresh(); w.show()
+    try:
+        w.new(); wait(app,lambda:not w.project.clips)
+        assert not w.project.audio and w.project.markers==[] and w.project.assignments==[]
+        assert w.path is None and w.history==[] and w.canvas.image is None
+        assert BeatProject.load(w.last_project_backup).markers==[1,2]
+        w.save_pool.waitForDone(); assert not BeatProject.load(w.recovery).clips
+    finally: w.close()
+
 @pytest.fixture(scope='module')
 def app():
     a=QApplication.instance() or QApplication([])

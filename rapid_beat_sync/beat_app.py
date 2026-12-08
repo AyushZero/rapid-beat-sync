@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBo
     QListWidgetItem,QAbstractItemView,QFormLayout,QScrollArea,QSlider,QScrollBar,QLineEdit,
     QAbstractSpinBox,QDialog,QDialogButtonBox,QProgressBar,QSizePolicy)
 from .ui_common import STYLE,button,number
+from .project_switch import preserve_and_reset,shortcut
 from .model import Project,PHOTOS,VIDEOS
 from .file_actions import selected_media
 from .beat_model import BeatProject,BeatClip,beat_grid,source_time
@@ -94,7 +95,8 @@ class BeatWindow(QMainWindow):
         root=QVBoxLayout(center)
         top=QHBoxLayout()
         title=QLabel('BEAT SYNC'); title.setObjectName('title'); top.addWidget(title)
-        for text,fn in [('New',self.new),('Load music',self.load_music),('Add media',self.add_media),
+        shortcut(self,self.new)
+        for text,fn in [('New project',self.new),('Load music',self.load_music),('Add media',self.add_media),
                         ('Import Rapid project',self.import_rapid),('Open',self.open_dialog),('Save',self.save_as)]:
             top.addWidget(button(text,fn))
         top.addStretch()
@@ -353,15 +355,14 @@ class BeatWindow(QMainWindow):
             self.path=path; self.save()
 
     def new(self):
-        if self.job_cancel: return
-        if self.project.clips or self.project.audio:
-            if not self.path: self.save_as()
-            if not self.path: return
-            self.save()
-        self.pause(); self.epoch+=1; self.project=BeatProject(); self.path=None; self.analysis=None
-        self.history=[]; self.future=[]; self.wave.wave=[]; self.preview_key=None
-        self.audio.setSource(QUrl()); self.video.setSource(QUrl()); self.canvas.image=None; self.canvas.item=None
-        self.refresh(); self.save()
+        if self.job_cancel:
+            self.statusBar().showMessage('Finish or cancel the current operation before starting a new project.',10000); return
+        def reset():
+            self.pause(); self.epoch+=1; self.project=BeatProject(); self.path=None; self.analysis=None
+            self.history=[]; self.future=[]; self.wave.wave=[]; self.preview_key=None; self.selected=0; self.interval_index=0
+            self.audio.setSource(QUrl()); self.video.setSource(QUrl()); self.canvas.image=None; self.canvas.item=None
+            self.loader.cache.clear(); self.loader.bytes=0; self.refresh(); self.seek(0); self.save()
+        preserve_and_reset(self,self.project,self.path,self.recovery,bool(self.project.clips or self.project.audio),'.beat.json',reset,self.error)
 
     def open_dialog(self):
         if self.job_cancel: return

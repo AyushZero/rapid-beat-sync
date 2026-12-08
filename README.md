@@ -1,5 +1,11 @@
 # Rapid Beat Sync
 
+## Start fresh
+
+Use **New project** (or **Ctrl+N**) to start an empty workspace. New media belongs only to that new workspace. Adding files/folders appends to the current workspace; it does not implicitly reset it.
+
+Before resetting, named work is saved to its existing project file. Unnamed work is saved as a uniquely named file under **`.state/projects/`**; the status bar shows its full path. Use Open to return to it. The app waits for that save to succeed; a save error leaves the current work open. Sources are never moved or deleted. Active exports/scans/removal operations must finish or be cancelled first.
+
 A standalone native Windows editor for cuts timed to music. Detect beat suggestions, tap or edit markers, import photos/videos or Rapid Batch crop decisions, and export an MP4. Originals stay unchanged. There are no accounts, watermarks or runtime network requests.
 
 ## Workflow

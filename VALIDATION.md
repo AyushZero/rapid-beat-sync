@@ -1,5 +1,13 @@
 # Validation — 8 December 2026
 
+## New-workspace follow-up — 8 December 2026
+
+Full regression suite after this change: **42 passed**.
+
+Added prominent New project / New scan / New catalog controls and Ctrl+N. Unnamed JSON workspaces are checkpointed under `.state/projects/` before resetting; named projects retain their existing file. The reset waits for successful persistence. Classifier commits pending tags to the old SQLite catalog, then clears the active filters and preview for the new catalog. Source media stays unchanged.
+
+Regression tests cover preserving old content, clearing the current workspace, blank recovery state, importing fresh media without mixing old items, and classifier tag/filter isolation. Rapid Batch additionally verifies that a failed checkpoint leaves the current project intact. Collage's import callbacks are isolated by project generation, and its controls fit a 1366×640 window with the new action visible.
+
 ## Functional and compatibility checks
 
 41 tests passed. Coverage includes v1-to-v2 migration, locked assignments, exact/nearest video matching, a globally competing case where greedy matching is worse, video preference for short slots, unused-image fallback, reserved locked sources, explicit video/image reuse, unassigned export rejection, frame-boundary rounding, waveform/onset logic, scene splitting, source crop import and real MP4 duration/audio rendering. UI tests cover auto-fill, ranked alternatives and manual locks, along with native audio playback and beat taps.
