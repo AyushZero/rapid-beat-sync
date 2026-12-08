@@ -1,0 +1,43 @@
+# Validation — 8 December 2026
+
+## Functional and compatibility checks
+
+41 tests passed. Coverage includes v1-to-v2 migration, locked assignments, exact/nearest video matching, a globally competing case where greedy matching is worse, video preference for short slots, unused-image fallback, reserved locked sources, explicit video/image reuse, unassigned export rejection, frame-boundary rounding, waveform/onset logic, scene splitting, source crop import and real MP4 duration/audio rendering. UI tests cover auto-fill, ranked alternatives and manual locks, along with native audio playback and beat taps.
+
+The existing Beat recovery file was copied without overwriting a destination. Its bytes match the backup. Loading preserves media decisions and order with all legacy assignments locked and auto-fill off. Original-speed trim/hold remains the default. Recommendation controls were visually checked in a short window after fixing sidebar width pressure.
+
+## Independent installation check
+
+The entire app source, scripts, tests and locally supplied FFprobe were copied to a temporary directory with **no sibling application folders**. `.state`, generated media, caches and Git metadata were omitted. The suite ran there with this repository's own `.venv` interpreter, no `PYTHONPATH`, and user site packages disabled. Assertions verified the package resolved from the temporary source and `sys.prefix` was the app's own environment. The parent workspace environment was not used.
+
+Final isolated run: **41 passed in 13.17s**. Native Qt tests run individually in fresh processes rather than suppressing native-backend failures. `test.bat` uses the same local interpreter.
+
+## Desktop inspection
+
+The application launched on Windows with PySide6 6.12.1 / Python 3.11.9. Desktop captures were generated at normal 1450×850 and short 1366×640 logical window sizes (display scaling may enlarge PNG dimensions). The short-window checks passed and controls remained accessible. Captures are locally reproducible using `scripts/validate_local.py` and are intentionally excluded from Git.
+
+## Measured synthetic workload
+
+These are single-run wall-clock measurements on this development machine, using generated files. They are **not** a performance guarantee for personal HEIC/4K media or 1,000 simultaneous videos. Timing excludes fixture generation. Graph/matching measurements use metadata; import measurements read tiny generated JPEGs. Full-resolution preview memory was not benchmarked with 1,000 large real files.
+
+```json
+{
+  "application": "rapid-beat-sync",
+  "items": 1000,
+  "synthetic": true,
+  "1000_by_1000_matching_seconds": 0.011362199999894074,
+  "short_window_actual_size": [
+    1366,
+    640
+  ],
+  "preview_cache_limit_bytes": 201326592
+}
+```
+
+## Limits and reproducibility
+
+- Run `test.bat` for functional tests. Run `scripts/generate_samples.py` then `scripts/validate_local.py` through the local `.venv` for sample projects, UI captures and timing JSON.
+- Native codec/device behavior varies by Windows installation. Validation used generated H.264/AAC media, not a complete corpus of camera codecs. Physical sound-device listening, every HEIC flavor, HDR/color-managed workflows, and GPU encoding were not exhaustively tested.
+- UI screenshots and functional assertions are separate from the 1,000-item model/import measurements. No sustained real-media editing latency benchmark is claimed.
+- Offline runtime is implemented; clean installation requires dependencies and FFmpeg/FFprobe available locally or an initial download. No packaged executable installer is provided.
+- No user media, catalogs, saved projects, recovery files, binaries, virtual environments or generated exports are included in the public repository.

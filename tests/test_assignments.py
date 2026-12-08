@@ -52,3 +52,16 @@ def test_export_refuses_unassigned_before_encoding(tmp_path):
     from rapid_beat_sync.beat_export import BeatExporter
     p=BeatProject(duration=1,end=1,assignments=[Assignment()])
     with pytest.raises(ValueError,match='no media'): BeatExporter(p,threading.Event()).render(tmp_path/'out.mp4')
+
+
+def test_global_assignment_beats_greedy_and_image_reuse():
+    from rapid_beat_sync.matching import match
+    four=BeatClip(Item('four.mp4','video',duration=4))
+    five=BeatClip(Item('five.mp4','video',duration=5))
+    p=BeatProject(duration=9.6,end=9.6,markers=[4.6],clips=[five,four])
+    match(p)
+    # Greedy would use 5s for 4.6s, leaving 4s for 5s (1.4s total error).
+    assert [a.source_id for a in p.assignments]==[four.item.id,five.item.id]
+    photo=BeatClip(Item('photo.jpg','photo'))
+    p=BeatProject(duration=3,end=3,markers=[1,2],clips=[photo],repeat=True)
+    match(p); assert [a.source_id for a in p.assignments]==[photo.item.id]*3

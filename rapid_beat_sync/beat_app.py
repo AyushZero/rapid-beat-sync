@@ -137,7 +137,7 @@ class BeatWindow(QMainWindow):
         form.addRow(self.locked)
         self.recommendations=QComboBox()
         self.recommendations.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.recommendations.setMinimumContentsLength(18)
+        self.recommendations.setMinimumContentsLength(10)
         form.addRow('Recommended',self.recommendations)
         form.addRow(button('Use selected match + lock',self.assign_recommendation))
         self.span=QSpinBox(); self.span.setRange(1,64)
@@ -177,7 +177,11 @@ class BeatWindow(QMainWindow):
         form.addRow('Music volume',self.volume)
         help_label=QLabel('Space  Play / pause\nB  Tap beat at playhead\n← / →  Step one frame\nDelete  Remove selected beat\nCtrl+Z / Ctrl+Shift+Z  Undo / redo\n\nMusic is the output soundtrack.\nSource video audio is muted.')
         help_label.setWordWrap(True); form.addRow(help_label)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFixedWidth(285); scroll.setWidget(sidebar)
+        for combo in sidebar.findChildren(QComboBox):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(10); combo.setMinimumWidth(0)
+            combo.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFixedWidth(310); scroll.setWidget(sidebar)
         middle.addWidget(scroll)
         root.addLayout(middle,1)
         self.wave=Waveform()
@@ -631,7 +635,8 @@ class BeatWindow(QMainWindow):
             self.selected=slot.index
             self.syncing=True
             self.clip_list.blockSignals(True); self.clip_list.setCurrentRow(slot.index); self.clip_list.blockSignals(False)
-            self.span.setValue(slot.clip.beats); self.timing.setCurrentIndex(0 if slot.clip.timing=='hold' else 1)
+            self.span.setValue(self.project.assignments[interval_index].beats if interval_index<len(self.project.assignments) else slot.clip.beats)
+            self.timing.setCurrentIndex(0 if slot.clip.timing=='hold' else 1)
             self.source_in.setValue(slot.clip.item.trim_start)
             self.source_out.setValue(slot.clip.item.trim_end if slot.clip.item.trim_end is not None else slot.clip.item.duration)
             for control in (self.source_in,self.source_out): control.setEnabled(not slot.clip.item.is_photo)

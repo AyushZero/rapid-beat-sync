@@ -1,66 +1,46 @@
-# Beat Sync
+# Rapid Beat Sync
 
-Beat Sync is a separate native desktop workspace in the same application folder. It creates cuts timed to music from photos, video clips, or a saved Rapid Batch project. It runs offline and does not alter source media or Rapid Batch projects.
+A standalone native Windows editor for cuts timed to music. Detect beat suggestions, tap or edit markers, import photos/videos or Rapid Batch crop decisions, and export an MP4. Originals stay unchanged. There are no accounts, watermarks or runtime network requests.
 
-## Start
+## Workflow
 
-Double-click **`launch-beat-sync.bat`**, or use **Import / add → Open Beat Sync workspace** inside Rapid Batch. On another installation, run `setup.bat` again to install the added NumPy dependency.
+1. **Load music**, then Detect beats, tap **B**, or create a BPM grid. Detection is an editable onset heuristic, not a guarantee of musical beats.
+2. **Add media** or **Import Rapid project** (`.rapid.json`). Included crop, rotation, zoom, trim and selected-frame decisions are copied into this project; the original project is not modified.
+3. New projects **auto-fill unlocked intervals**. Videos are matched globally to intervals using SciPy's rectangular minimum-cost assignment solver, minimizing total absolute duration error. Even short intervals prefer videos. Unused images follow in import order once videos are exhausted.
+4. Choose a **Beat interval** to inspect ranked **Recommended** sources. Entries show source length, interval length and trimming/holding required. **Use selected match + lock** makes a manual assignment. Uncheck its lock to return it to automatic matching. Locked sources are reserved. Reordering the media pool changes image fallback priority.
+5. Adjust interval beat spans, source in/out and composition. **Original speed · trim / hold** is the default; **Fit whole clip · change speed** is optional. Split an imported rendered video at detected scene cuts when useful.
+6. Enable **Allow automatic media reuse** only when desired. Once the unused pool is exhausted, reuse chooses the closest video, or cycles images if no videos exist. Without sources, intervals remain visibly **UNASSIGNED**. Export reports the number that need assigning instead of silently removing them.
+7. Preview and **Export MP4**. Global frame-boundary rounding avoids accumulating per-cut rounding errors; the soundtrack is encoded continuously. The selected music is the soundtrack; source video audio is muted.
 
-## Quick workflow
+## Keyboard and waveform
 
-1. **Load music.** Choose a song or an audio/video file containing the soundtrack. Wait for the waveform to load.
-2. **Mark the beats.** Use **Detect beats** for editable suggestions, press **B** or **Tap beat** while listening, or create a steady **BPM grid**. You can combine detection and manual corrections.
-3. **Add media.** Select exported photos/videos using **Add media**, or choose **Import Rapid project** to bring in the included items with their crop, rotation, zoom, trim and selected-frame decisions. Imported media appends to the sequence. If importing into an empty sequence, the output resolution follows the Rapid project.
-4. **Arrange.** Drag the sequence list or use the arrow buttons. Set **Beats per clip** to hold a photo/video across multiple beat intervals. **Apply beat span to all** applies that count to the whole sequence. Enable **Repeat sequence** to fill the selected music range.
-5. **Preview**, adjust the music start/end and output resolution/FPS, then **Export MP4**.
+Space plays/pauses; B taps a beat; Left/Right step one output frame; Delete removes the selected beat; Ctrl+Z / Ctrl+Shift+Z undo/redo; Ctrl+S saves. Typing controls keep their normal keys. Click the waveform to seek, double-click to add a marker, drag a marker to move it, and use the wheel/zoom control and scrollbar to inspect timing.
 
-The first interval begins at Music start. Each marker is an interval boundary, and Music end is the last boundary. An initial partial interval before the first beat is intentional; set Music start to the first desired beat if you want to omit it. Without enough media or Repeat enabled, export ends after the last assigned clip. The soundtrack preview still plays the full selected range so you can continue tapping markers.
+## Projects, migration and recovery
 
-## Editing beats
+Version 2 `.beat.json` stores a media pool (`clips`), interval source assignments, beat spans, locks, auto-fill and reuse settings. The retained `clips` key preserves import compatibility; it is not the assignment order. The music range and markers define globally rounded intervals.
 
-| Action | Control |
-|---|---|
-| Play / pause | Space or Play / pause |
-| Tap/add marker at playhead | B or Tap beat |
-| Seek | Click waveform |
-| Add marker at a precise location | Double-click waveform |
-| Select/move a marker | Click/drag its vertical line |
-| Edit selected marker numerically | Selected (s) field |
-| Remove selected marker | Delete or right-click the marker |
-| Zoom waveform | Wheel over waveform or Zoom slider |
-| Pan waveform | Scrollbar below waveform |
-| Step playhead one output frame | Left / Right |
-| Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
-| Save | Ctrl+S |
+Version 1 projects load with their existing order/spans **locked** and auto-fill **off**. Opening an old project cannot rearrange it. Its original repeat behavior and coverage are preserved; turn auto-fill on deliberately to fill remaining soundtrack intervals. Saving writes version 2. Recovery lives in `.state/beat-sync.recovery.json`; explicit named saves and recovery are serialized in the background. Keep backups of projects before exchanging them with older software.
 
-Input fields retain normal typing shortcuts. Click the waveform or preview to use playback/tap shortcuts. Marker positions are shown in source-music seconds, while output begins at the selected Music start. Markers closer than 10 ms are merged; markers rounding to the same output frame do not create empty clips.
+The previous Rapid Batch `launch-beat-sync.bat` forwards to this app when these repositories are adjacent. This app does not import Rapid Batch's Python package and can be installed alone.
 
-**Detect beats** replaces the marker list, with Undo available. Sensitivity controls the onset threshold; increase it for more candidates. The detector uses spectral changes and adaptive local thresholds. It suggests transients, which may include vocals, percussion subdivisions or non-beat sounds. Its BPM estimate is only a guide; it is not a trained musical downbeat tracker. Use your ears, move markers, delete extras, or replace the list with a BPM grid when necessary. The BPM grid's offset specifies a beat's position in the music; the grid extends forward and backward through the track from that phase.
+Exports run in background with cancellation. Video seeking and decoding depend on installed codecs/Qt support; final rendering uses FFmpeg. Existing output files are protected. Temporary render segments need free disk space.
 
-## Video behavior
+## Windows setup
 
-**Original speed · trim / hold** is the default, as requested. A long source segment is trimmed to the assigned interval; a shorter segment holds its last frame until the next cut. Set source in/out in the sidebar to select the footage to use. Repeated items reuse the same source segment.
+1. Install 64-bit Python 3.11 or newer, with Python or the `py` launcher on PATH.
+2. Run `setup.bat`. It creates this app's own `.venv` and installs `requirements.txt`.
+3. Provide **both FFmpeg and FFprobe** on PATH or in `tools/`. `FFMPEG` and `FFPROBE` environment variables override detection. `imageio-ffmpeg` provides an FFmpeg fallback, but not FFprobe. See [tools/README.md](tools/README.md) for installation and third-party notices.
+4. Run `launch.bat`. An optional project/catalog path can be passed to the launcher.
 
-**Fit whole clip · change speed** is optional per clip. It retimes the selected source range to the assigned duration. Extreme speed factors can preview less smoothly depending on Qt and the codec, but export uses FFmpeg timestamps.
+The application runs offline after installation. Initial package installation needs internet or predownloaded Windows-compatible wheels: `.venv\Scripts\python.exe -m pip install --no-index --find-links WHEEL_FOLDER -r requirements.txt`. No sibling app or parent virtual environment is required. Each repository has its own internal helpers; ordinary media files and documented project imports connect the tools.
 
-To use a finished Rapid Batch montage, add its MP4, select it, and choose **Split selected video at scene cuts**. This detects hard-cut candidates and turns scenes into independently timed clips. It is heuristic: subtle cuts can be missed and abrupt flashes can be mistaken for cuts. Use Undo to restore the unsplit video, and adjust each scene's source in/out if needed. It does not recover the original Rapid Batch project from an MP4. Importing the original project gives more precise item boundaries and preserves the original editing decisions.
+## Tests and generated examples
 
-Original video audio is muted in this workspace. The chosen music is the sole soundtrack in preview and export. Rapid Batch's original batch/montage tools remain available when original audio mixing is needed.
+Run `test.bat` or `.venv\Scripts\python.exe -m pytest -q`. Generate synthetic media using `.venv\Scripts\python.exe scripts/generate_samples.py`. Run `.venv\Scripts\python.exe scripts/validate_local.py` for desktop captures and measured 1,000-item workloads. Generated files go in ignored `sample-media/` and `sample-output/` directories. See [VALIDATION.md](VALIDATION.md) for actual results and limits.
 
-## Crop, save and export
+Native multimedia UI tests run in fresh processes to avoid a Windows Qt backend lifetime crash between tests. Assertions are executed, not skipped. Dependencies, FFmpeg binaries, user media, saved projects/catalogs, recovery files and exports are deliberately not tracked.
 
-The preview supports drag repositioning, wheel zoom, Rotate 90° and Toggle fit/fill. Crop gestures pause playback so the image cannot change underneath the adjustment. The selected clip follows the timeline preview.
+## License
 
-Projects use separate **`.beat.json`** files. Automatic recovery is saved to `.state/beat-sync.recovery.json`; this is separate from Rapid Batch recovery. Named projects save after edits as well. Loading a different soundtrack resets its timeline/markers and undo history while retaining the media sequence. Save separate named projects to keep alternate versions. Undo/redo covers markers, order, timing, crop and output settings during the current session.
-
-Export creates H.264/yuv420p MP4 with AAC music. Every cut boundary is rounded from its absolute music time to the nearest output frame; durations are then calculated from adjacent boundaries. This avoids accumulating per-photo rounding drift. Cuts can differ from the marker by up to half a frame. Silent video segments are encoded first, then concatenated with one continuous audio encode so separate AAC segment padding does not shift the cuts.
-
-Exports run in the background with cancellation and progress after each segment. Existing destinations are not overwritten. Temporary files are removed after normal completion or cancellation. FFmpeg tasks can be cancelled; photo decoding/rendering and metadata probing finish their current operation before cancellation is observed. Audio analysis supports the first hour of a track; the UI reports when this limit is reached. Preview images are cached with bounded memory, but long analysis and export still need temporary disk space.
-
-## Demo and validation
-
-Run `python scripts/generate_beat_samples.py` to generate a synthetic rhythm track, colored photos, a video and `sample-media/beat-demo/demo.beat.json`. Open the project in Beat Sync. In this workspace, a demo export is available at `sample-output/beat-demo.mp4` (540×960, 8 seconds, music included).
-
-Tests exercise synthetic beat/silence detection, marker normalization, BPM grids, globally quantized timing, multi-beat spans, repeats, project persistence, scene-cut detection, real MP4 frame counts, original-speed trim/hold versus speed-fit, cancellation, project import, undo/redo, waveform loading, audio playback and keyboard tapping. The app was launched and visually inspected with the generated demo.
-
-Detection accuracy on your actual songs, long/VFR phone montages, extreme playback rates and hardware-specific codec performance have not been validated. This workspace is a beat-aligned assembly tool, not a multi-track editor or an automatic guarantee of musical phrasing.
+Application code is [MIT licensed](LICENSE). Third-party packages and external executables retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
