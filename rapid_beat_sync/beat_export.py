@@ -11,6 +11,8 @@ class BeatExporter(Exporter):
         p=self.project
         slots=p.schedule()
         if not slots: raise ValueError('Add media and choose a non-empty music range first')
+        unassigned=sum(s.clip is None for s in slots)
+        if unassigned: raise ValueError(f'{unassigned} intervals have no media. Add media, assign recommendations, or enable reuse.')
         if not p.audio or not Path(p.audio).is_file(): raise ValueError('Choose an existing music file')
         target=Path(target).resolve()
         if target.exists(): raise ValueError('Choose a new output filename; existing files are not overwritten')

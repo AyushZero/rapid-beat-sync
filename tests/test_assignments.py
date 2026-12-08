@@ -20,3 +20,35 @@ def test_unassigned_intervals_are_represented():
     p=BeatProject(duration=2,end=2,markers=[1],assignments=[Assignment()])
     slots=p.schedule()
     assert len(slots)==2 and all(s.clip is None for s in slots)
+
+def test_global_matching_reserves_exact_long_match_and_uses_images():
+    from rapid_beat_sync.matching import match
+    short=BeatClip(Item('s.mp4','video',duration=2))
+    long=BeatClip(Item('l.mp4','video',duration=4))
+    photo=BeatClip(Item('a.jpg','photo'))
+    p=BeatProject(duration=7,end=7,markers=[3,7-1],clips=[long,short,photo])
+    # Intervals 3,3,1: globally both videos go to the 3-second slots; image fills 1s.
+    match(p)
+    assert {a.source_id for a in p.assignments[:2]}=={short.item.id,long.item.id}
+    assert p.assignments[2].source_id==photo.item.id
+
+def test_nearest_video_even_short_slots_lock_and_reuse():
+    from rapid_beat_sync.matching import match
+    video=BeatClip(Item('v.mp4','video',duration=.2))
+    photo=BeatClip(Item('a.jpg','photo'))
+    p=BeatProject(duration=1,end=1,markers=[.2,.5,.8],clips=[video,photo])
+    match(p)
+    assert p.assignments[0].source_id==video.item.id
+    assert sum(a.source_id is None for a in p.assignments)==2
+    p.assignments[1].source_id=video.item.id; p.assignments[1].locked=True
+    match(p)
+    assert p.assignments[1].source_id==video.item.id and p.assignments[0].source_id==photo.item.id
+    p.repeat=True; match(p)
+    assert all(a.source_id for a in p.assignments)
+
+def test_export_refuses_unassigned_before_encoding(tmp_path):
+    import threading
+    import pytest
+    from rapid_beat_sync.beat_export import BeatExporter
+    p=BeatProject(duration=1,end=1,assignments=[Assignment()])
+    with pytest.raises(ValueError,match='no media'): BeatExporter(p,threading.Event()).render(tmp_path/'out.mp4')
